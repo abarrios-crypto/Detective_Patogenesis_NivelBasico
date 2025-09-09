@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detective de Patogénesis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'VT323', monospace;
+            background-color: #1a1a1a;
+            color: #00ff00;
+            text-shadow: 0 0 5px #00ff00, 0 0 10px #00ff00;
+        }
+        .game-container, .start-screen, .report-screen {
+            border: 4px solid #00ff00;
+            box-shadow: 0 0 20px #00ff00 inset, 0 0 15px #00ff00;
+            background-color: rgba(0, 20, 0, 0.85);
+            padding: 2rem;
+            max-width: 900px;
+            margin: auto;
+        }
+        .title-font {
+            font-family: 'Press Start 2P', cursive;
+        }
+        button, select {
+            font-family: 'VT323', monospace;
+            background-color: transparent;
+            border: 2px solid #00ff00;
+            color: #00ff00;
+            padding: 10px 20px;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 0 10px #00ff00;
+        }
+        button:hover, select:hover {
+            background-color: #00ff00;
+            color: #1a1a1a;
+            text-shadow: none;
+        }
+        input[type="text"] {
+            background-color: #000;
+            border: 2px solid #00ff00;
+            color: #00ff00;
+            padding: 8px;
+            width: 100%;
+        }
+        .option-btn.correct {
+            background-color: #008f00;
+            color: #1a1a1a;
+            text-shadow: none;
+        }
+        .option-btn.incorrect {
+            background-color: #ff0000;
+            color: #1a1a1a;
+            text-shadow: none;
+        }
+        .glitch {
+            animation: glitch 1s linear infinite;
+        }
+
+        @keyframes glitch {
+            2%, 64% { transform: translate(2px, 0) skew(0deg); }
+            4%, 60% { transform: translate(-2px, 0) skew(0deg); }
+            62% { transform: translate(0, 0) skew(5deg); }
+        }
+        .scanlines::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 2;
+            background-size: 100% 3px, 4px 100%;
+            pointer-events: none;
+            animation: scan 4s linear infinite;
+        }
+        @keyframes scan {
+            0% { background-position: 0 0; }
+            100% { background-position: 0 100px; }
+        }
+    </style>
+</head>
+<body class="p-4 relative scanlines">
+
+    <div id="start-screen" class="start-screen text-center space-y-6">
+        <h1 class="text-4xl md:text-6xl title-font glitch">Detective de Patogénesis</h1>
+        <p class="text-xl">Edición: Casos Fundamentales</p>
+        <div>
+            <label for="group-select" class="block text-2xl mb-2">SELECCIONAR UNIDAD:</label>
+            <select id="group-select" class="text-xl">
+                <option value="2-1">GRUPO 2-1</option>
+                <option value="2-2">GRUPO 2-2</option>
+            </select>
+        </div>
+        <button id="start-btn" class="text-2xl">INICIAR MISIÓN</button>
+    </div>
+
+    <div id="game-container" class="game-container hidden">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-2xl title-font">CASO #<span id="question-number"></span> / <span id="total-questions"></span></h2>
+            <div class="text-2xl">PUNTAJE: <span id="score">0</span></div>
+        </div>
+        <div class="mb-4">
+            <label for="player-name" class="block text-xl mb-2">DETECTIVE:</label>
+            <input type="text" id="player-name" placeholder="INGRESA TU IDENTIFICADOR...">
+            <p id="name-error" class="text-red-500 mt-1 hidden">>>ERROR: IDENTIFICADOR REQUERIDO.</p>
+        </div>
+        <p id="question" class="text-2xl mb-6 bg-black p-4 border-2 border-dashed border-green-500"></p>
+        <div id="options" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        <div id="feedback" class="mt-4 text-2xl text-center"></div>
+        <div id="hint-box" class="mt-4 p-4 border-2 border-yellow-400 bg-black hidden">
+            <p class="text-yellow-400"><span class="font-bold">>>PISTA DECODIFICADA:</span> <span id="hint-text"></span></p>
+        </div>
+        <div class="mt-6 text-center">
+            <button id="end-game-btn" class="text-xl">FINALIZAR SESIÓN</button>
+        </div>
+    </div>
+
+    <div id="report-screen" class="report-screen hidden">
+        <div id="report-content">
+            <h1 class="text-4xl title-font text-center mb-6">REPORTE DE MISIÓN</h1>
+            <div class="space-y-4 text-xl bg-black p-4 border-2 border-green-500">
+                <p>> GRUPO: <span id="report-group"></span></p>
+                <p>> FECHA: <span id="report-date"></span></p>
+                <p>> PUNTAJE FINAL: <span id="report-score"></span>%</p>
+                 <div id="award-section" class="mt-2">
+                    <p>> RECOMPENSA OBTENIDA:</p>
+                    <p id="award-text" class="pl-6 mt-1 text-yellow-400"></p>
+                </div>
+                <div>
+                    <p>> DETECTIVES PARTICIPANTES:</p>
+                    <ul id="report-players" class="list-disc list-inside pl-6 mt-2"></ul>
+                </div>
+                <div>
+                    <p>> ÁREAS DE OPORTUNIDAD (TEMAS A REFORZAR):</p>
+                    <ul id="report-opportunities" class="list-disc list-inside pl-6 mt-2"></ul>
+                </div>
+            </div>
+        </div>
+        <div class="mt-8 text-center space-x-4">
+            <button id="save-pdf-btn" class="text-2xl">GUARDAR INFORME (PDF)</button>
+            <button id="download-guide-btn" class="text-2xl">DESCARGAR GUÍA DE REPASO</button>
+            <button id="restart-btn" class="text-2xl">NUEVA MISIÓN</button>
+        </div>
+        <footer class="text-center mt-8 text-sm">
+            © 2025 | Adriana A. Barrios Rodríguez | Todos los derechos reservados
+        </footer>
+    </div>
+
+    <script>
+        const questions = [
+            { question: "Un paciente ingresa por una infección. El análisis de laboratorio confirma que la bacteria *Streptococcus pyogenes* es la causante del cuadro. Identificar a esta bacteria es definir la...", options: ["Patogénesis", "Etiología", "Fisiopatología", "Histología"], answer: "Etiología", topic: "Definición de Etiología (pág. 1)", hint: "Se refiere a la causa original de la enfermedad." },
+            { question: "Una vez que la bacteria del caso anterior entra al cuerpo, libera toxinas que destruyen los glóbulos rojos. La descripción de este mecanismo de daño se conoce como...", options: ["Etiología", "Patogénesis", "Diagnóstico", "Causa primaria"], answer: "Patogénesis", topic: "Definición de Patogénesis (pág. 1)", hint: "Describe cómo se desarrolla la enfermedad paso a paso." },
+            { question: "Un paciente sufre un infarto. La falta de oxígeno causa una muerte celular descontrolada y 'sucia' en el corazón, provocando una fuerte respuesta inflamatoria. Este tipo de muerte celular se denomina...", options: ["Apoptosis", "Necrosis", "Atrofia", "Hipertrofia"], answer: "Necrosis", topic: "Necrosis (pág. 2)", hint: "Es una muerte celular accidental y caótica." },
+            { question: "Para que los dedos de un feto se separen, las células entre ellos deben eliminarse de forma ordenada y 'limpia', sin causar inflamación. Este proceso se llama...", options: ["Necrosis", "Apoptosis", "Inflamación", "Displasia"], answer: "Apoptosis", topic: "Apoptosis (pág. 2)", hint: "Es una muerte celular programada, como un 'suicidio' celular." },
+            { question: "Tras una quemadura solar, la piel se pone roja, caliente y duele. Esta es la respuesta vascular y celular del cuerpo para reparar el daño. Se conoce como...", options: ["Infección", "Cicatrización", "Inflamación", "Atrofia"], answer: "Inflamación", topic: "Inflamación (pág. 2)", hint: "Es la reacción inicial de defensa y reparación del cuerpo." },
+            { question: "Un paciente con cirrosis hepática tiene gran parte de su hígado reemplazado por tejido cicatricial no funcional. A esta acumulación de tejido conectivo se le llama...", options: ["Esteatosis", "Hepatitis", "Fibrosis", "Hiperplasia"], answer: "Fibrosis", topic: "Fibrosis (pág. 2)", hint: "Es el equivalente a una cicatriz interna en un órgano." },
+            { question: "Un paciente con presión arterial alta presenta un corazón agrandado en la radiografía. El análisis muestra que las células musculares cardíacas han aumentado su tamaño para poder bombear con más fuerza. Esta adaptación es...", options: ["Hiperplasia", "Hipertrofia", "Atrofia", "Metaplasia"], answer: "Hipertrofia", topic: "Adaptaciones Celulares (pág. 4)", hint: "Aumento en el TAMAÑO de las células." },
+            { question: "Una persona que ha tenido un brazo enyesado durante 6 semanas nota que el brazo está mucho más delgado al quitar el yeso. Las células musculares han disminuido su tamaño por la falta de uso. Esto es un ejemplo de...", options: ["Hipertrofia", "Necrosis", "Atrofia", "Displasia"], answer: "Atrofia", topic: "Adaptaciones Celulares (pág. 4)", hint: "Disminución en el TAMAÑO de las células." },
+            { question: "En un fumador crónico, el tejido que recubre los bronquios cambia de células columnares a células planas, más resistentes al humo. Este cambio de un tipo celular por otro se denomina...", options: ["Displasia", "Anaplasia", "Metaplasia", "Hiperplasia"], answer: "Metaplasia", topic: "Adaptaciones Celulares (pág. 4)", hint: "Es como si las células cambiaran de 'profesión' para adaptarse." },
+            { question: "Durante el ciclo menstrual, el endometrio crece en grosor debido a un aumento en el NÚMERO de sus células por estímulo hormonal. Esta adaptación fisiológica se llama...", options: ["Hipertrofia", "Hiperplasia", "Metaplasia", "Displasia"], answer: "Hiperplasia", topic: "Adaptaciones Celulares (pág. 4)", hint: "Aumento en el NÚMERO de células." },
+            { question: "Se extirpa un lunar a un paciente. El análisis revela que las células están creciendo de forma desordenada, con tamaños y formas anormales, considerándose un estado precanceroso. Este hallazgo se describe como...", options: ["Hiperplasia", "Metaplasia", "Displasia", "Neoplasia benigna"], answer: "Displasia", topic: "Adaptaciones Celulares (pág. 4)", hint: "Es un crecimiento desordenado, un paso previo al cáncer." },
+            { question: "Una paciente tiene una masa en la mama. La biopsia informa que es un 'fibroadenoma', un tumor de crecimiento lento, bien delimitado y que no se extiende a otros tejidos. Se clasifica como...", options: ["Maligno", "Benigno", "Metastásico", "Inflamatorio"], answer: "Benigno", topic: "Neoplasias (pág. 5)", hint: "No es cáncer; no invade ni se disemina." },
+            { question: "Un paciente con Diabetes Tipo 1 desarrolla la enfermedad porque su propio sistema inmunitario destruyó las células del páncreas que producen insulina. Este mecanismo se clasifica como una enfermedad...", options: ["Inmunodeficiente", "Hipersensible", "Autoinmune", "Oportunista"], answer: "Autoinmune", topic: "Alteraciones Inmunitarias (pág. 6)", hint: "El cuerpo se ataca a sí mismo." },
+            { question: "Un paciente con obesidad y sedentarismo tiene niveles de glucosa altos. Aunque produce insulina, sus células no la utilizan eficientemente. Esta condición es la base de la diabetes tipo 2 y se llama...", options: ["Deficiencia de insulina", "Resistencia a la insulina", "Hipoglucemia", "Cetoacidosis"], answer: "Resistencia a la insulina", topic: "Alteraciones Metabólicas (pág. 7)", hint: "Las células se vuelven 'sordas' a la señal de la insulina." },
+            { question: "En un paciente con cáncer terminal se observa una pérdida de peso severa, con gran disminución de músculo y grasa corporal. Este estado de desnutrición extrema se denomina...", options: ["Atrofia", "Anorexia", "Caquexia", "Inanición"], answer: "Caquexia", topic: "Alteraciones Metabólicas (pág. 7)", hint: "Es un síndrome de desgaste complejo, no solo falta de comida." },
+            { question: "Un paciente come cacahuates y en minutos desarrolla urticaria y dificultad para respirar. Esta reacción inmunitaria exagerada a una sustancia normalmente inofensiva se llama...", options: ["Autoinmunidad", "Inmunodeficiencia", "Hipersensibilidad", "Inflamación"], answer: "Hipersensibilidad", topic: "Alteraciones Inmunitarias (pág. 6)", hint: "También se conoce como alergia." },
+            { question: "Un paciente con VIH presenta infecciones graves por microorganismos que normalmente no causarían enfermedad. Esto se debe a que su sistema inmune está debilitado. Es una...", options: ["Hipersensibilidad", "Inmunodeficiencia", "Enfermedad autoinmune", "Reacción anafiláctica"], answer: "Inmunodeficiencia", topic: "Alteraciones Inmunitarias (pág. 6)", hint: "El sistema de defensa del cuerpo no funciona correctamente." },
+            { question: "Después de un viaje largo en avión, una persona nota sus tobillos hinchados por la acumulación de líquido en los tejidos. Este fenómeno se conoce como...", options: ["Trombosis", "Embolia", "Edema", "Isquemia"], answer: "Edema", topic: "Trastornos Hemodinámicos (pág. 3)", hint: "Es la hinchazón causada por el exceso de líquido." },
+            { question: "Se forma un coágulo de sangre en una vena profunda de la pierna de un paciente inmovilizado, obstruyendo el flujo. Este coágulo se denomina...", options: ["Émbolo", "Aneurisma", "Infarto", "Trombo"], answer: "Trombo", topic: "Trastornos Hemodinámicos (pág. 3)", hint: "Es un coágulo que se forma y permanece en un vaso sanguíneo." },
+            { question: "Un fragmento de coágulo de la pierna se desprende, viaja por el torrente sanguíneo y bloquea una arteria en el pulmón. A este coágulo viajero se le llama...", options: ["Trombo", "Émbolo", "Placa de ateroma", "Hematoma"], answer: "Émbolo", topic: "Trastornos Hemodinámicos (pág. 3)", hint: "Es cualquier objeto intravascular que viaja por la sangre." },
+            { question: "Un atleta que corre un maratón en un día caluroso sufre calambres y debilidad muscular por la pérdida de potasio en el sudor. Esto es una alteración de tipo...", options: ["Ácido-base", "Hidroelectrolítico", "Hormonal", "Inmunitario"], answer: "Hidroelectrolítico", topic: "Alteraciones Metabólicas (pág. 7)", hint: "Se relaciona con el balance de agua y sales minerales." },
+            { question: "Un paciente con insuficiencia renal crónica no puede eliminar los ácidos de su cuerpo, lo que resulta en un pH sanguíneo peligrosamente bajo. Esta condición se llama...", options: ["Alcalosis metabólica", "Acidosis metabólica", "Hipoxia", "Hipercapnia"], answer: "Acidosis metabólica", topic: "Alteraciones del equilibrio ácido-base (pág. 10)", hint: "El prefijo 'acid-' indica la naturaleza del desequilibrio." },
+            { question: "Un paciente con diabetes tipo 1 no se inyecta insulina y su cuerpo comienza a producir cuerpos cetónicos en exceso, volviendo la sangre muy ácida. Este cuadro grave es una...", options: ["Hipoglucemia severa", "Cetoacidosis diabética", "Nefropatía", "Alcalosis respiratoria"], answer: "Cetoacidosis diabética", topic: "Alteraciones del equilibrio ácido-base (pág. 10)", hint: "Combina los conceptos de 'cetonas' y 'acidez'." },
+            { question: "La ecografía de un paciente con consumo excesivo de alcohol muestra una acumulación anormal de grasa en las células del hígado. Este hallazgo se conoce como...", options: ["Cirrosis", "Hepatitis", "Esteatosis hepática", "Fibrosis"], answer: "Esteatosis hepática", topic: "Alteraciones hepáticas (pág. 9)", hint: "'Steato-' significa grasa y 'hepato-' se refiere al hígado." },
+            { question: "Un paciente con diabetes de larga duración presenta daño progresivo en los pequeños filtros de los riñones (glomérulos). Esta complicación se denomina...", options: ["Pielonefritis", "Nefrotoxicidad", "Nefropatía diabética", "Litiasis renal"], answer: "Nefropatía diabética", topic: "Alteraciones renales (pág. 8)", hint: "'-patía' significa enfermedad de un órgano, en este caso, el riñón." },
+            { question: "Una obstrucción en una arteria reduce drásticamente el flujo de sangre y oxígeno a una parte del cerebro, causando un daño potencialmente irreversible. Esta falta de irrigación sanguínea se llama...", options: ["Hemorragia", "Isquemia", "Edema", "Necrosis"], answer: "Isquemia", topic: "Alteraciones renales (pág. 8)", hint: "Es el término técnico para un suministro insuficiente de sangre." },
+            { question: "Un tumor de pulmón es analizado y se concluye que sus células son anaplásicas, crecen de forma descontrolada e invaden los tejidos cercanos. Este tipo de neoplasia es...", options: ["Benigna", "Maligna", "Metaplásica", "Hiperplásica"], answer: "Maligna", topic: "Neoplasias (pág. 5)", hint: "Es la característica principal del cáncer." },
+            { question: "Células de un cáncer de mama se desprenden del tumor original, viajan por el sistema linfático y forman un nuevo tumor en un ganglio linfático. Este proceso de diseminación se llama...", options: ["Invasión local", "Angiogénesis", "Metástasis", "Displasia"], answer: "Metástasis", topic: "Neoplasias (pág. 5)", hint: "Es la capacidad del cáncer de extenderse a distancia." },
+            { question: "Un paciente sufre daño renal agudo después de ingerir una sustancia tóxica que afecta directamente a las células de los túbulos renales. Este tipo de lesión se conoce como...", options: ["Glomerulonefritis", "Isquemia renal", "Nefrotoxicidad", "Hidronefrosis"], answer: "Nefrotoxicidad", topic: "Alteraciones renales (pág. 8)", hint: "'-toxicidad' se refiere al daño causado por un veneno o toxina." },
+            { question: "Un paciente con una enfermedad pulmonar obstructiva crónica (EPOC) retiene CO2, lo que disminuye el pH de su sangre. Este desequilibrio se conoce como...", options: ["Acidosis metabólica", "Alcalosis respiratoria", "Acidosis respiratoria", "Alcalosis metabólica"], answer: "Acidosis respiratoria", topic: "Alteraciones del equilibrio ácido-base (pág. 10)", hint: "El problema se origina en los pulmones, por eso es 'respiratoria'." }
+        ];
+
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let secondTry = false;
+        let players = new Set();
+        let incorrectTopics = [];
+        let selectedGroup = '';
+
+        const startScreen = document.getElementById('start-screen');
+        const gameContainer = document.getElementById('game-container');
+        const reportScreen = document.getElementById('report-screen');
+        const startBtn = document.getElementById('start-btn');
+        const groupSelect = document.getElementById('group-select');
+        const questionNumberElement = document.getElementById('question-number');
+        const totalQuestionsElement = document.getElementById('total-questions');
+        const questionElement = document.getElementById('question');
+        const optionsElement = document.getElementById('options');
+        const feedbackElement = document.getElementById('feedback');
+        const scoreElement = document.getElementById('score');
+        const playerNameInput = document.getElementById('player-name');
+        const nameErrorElement = document.getElementById('name-error');
+        const hintBox = document.getElementById('hint-box');
+        const hintText = document.getElementById('hint-text');
+        const endGameBtn = document.getElementById('end-game-btn');
+        const savePdfBtn = document.getElementById('save-pdf-btn');
+        const downloadGuideBtn = document.getElementById('download-guide-btn');
+        const restartBtn = document.getElementById('restart-btn');
+
+        function initialize() {
+            startBtn.addEventListener('click', startGame);
+            endGameBtn.addEventListener('click', showReport);
+            savePdfBtn.addEventListener('click', generatePDF);
+            downloadGuideBtn.addEventListener('click', generateStudyGuidePDF);
+            restartBtn.addEventListener('click', () => {
+                location.reload();
+            });
+        }
+
+        function startGame() {
+            selectedGroup = groupSelect.value;
+            startScreen.classList.add('hidden');
+            gameContainer.classList.remove('hidden');
+            totalQuestionsElement.textContent = questions.length;
+            displayQuestion();
+        }
+
+        function displayQuestion() {
+            if (currentQuestionIndex >= questions.length) {
+                showReport();
+                return;
+            }
+
+            secondTry = false;
+            hintBox.classList.add('hidden');
+            feedbackElement.textContent = '';
+            playerNameInput.value = '';
+            nameErrorElement.classList.add('hidden');
+
+            const q = questions[currentQuestionIndex];
+            questionNumberElement.textContent = currentQuestionIndex + 1;
+            questionElement.textContent = q.question;
+
+            optionsElement.innerHTML = '';
+            q.options.forEach(option => {
+                const button = document.createElement('button');
+                button.textContent = option;
+                button.classList.add('p-4', 'border-2', 'border-green-500', 'hover:bg-green-500', 'hover:text-black', 'transition-colors', 'duration-300', 'text-lg', 'option-btn');
+                button.onclick = () => checkAnswer(option, button);
+                optionsElement.appendChild(button);
+            });
+        }
+
+        function checkAnswer(selectedOption, button) {
+            const playerName = playerNameInput.value.trim();
+            if (!playerName) {
+                nameErrorElement.classList.remove('hidden');
+                return;
+            }
+            nameErrorElement.classList.add('hidden');
+            players.add(playerName);
+
+            const q = questions[currentQuestionIndex];
+            const isCorrect = selectedOption === q.answer;
+
+            Array.from(optionsElement.children).forEach(btn => btn.disabled = true);
+
+            if (isCorrect) {
+                button.classList.add('correct');
+                feedbackElement.textContent = ">> RESPUESTA CORRECTA <<";
+                if (!secondTry) {
+                    score += 1;
+                }
+                updateScore();
+                setTimeout(() => {
+                    currentQuestionIndex++;
+                    displayQuestion();
+                }, 1500);
+            } else {
+                button.classList.add('incorrect');
+                if (!secondTry) {
+                    secondTry = true;
+                    feedbackElement.textContent = ">> INCORRECTO. INTENTA OTRA VEZ. PISTA ACTIVADA. <<";
+                    hintText.textContent = q.hint;
+                    hintBox.classList.remove('hidden');
+                    button.disabled = true;
+                    Array.from(optionsElement.children).forEach(btn => {
+                        if (btn !== button) btn.disabled = false;
+                    });
+                } else {
+                    feedbackElement.textContent = `>> RESPUESTA FINAL INCORRECTA. La correcta era: ${q.answer} <<`;
+                    incorrectTopics.push(q.topic);
+                    setTimeout(() => {
+                        currentQuestionIndex++;
+                        displayQuestion();
+                    }, 2500);
+                }
+            }
+        }
+
+        function showReport() {
+            gameContainer.classList.add('hidden');
+            reportScreen.classList.remove('hidden');
+
+            const percentage = Math.round((score / questions.length) * 100);
+
+            document.getElementById('report-group').textContent = selectedGroup;
+            document.getElementById('report-date').textContent = new Date().toLocaleDateString();
+            document.getElementById('report-score').textContent = `${percentage}`;
+
+            const awardTextElement = document.getElementById('award-text');
+            let awardMessage = ">> NINGUNA. PRECISIÓN INSUFICIENTE. <<";
+            if (percentage >= 96) {
+                awardMessage = ">> ¡15 Estrellas de créditos para DreamLAB! <<";
+            } else if (percentage >= 91) {
+                awardMessage = ">> ¡10 Estrellas de créditos para DreamLAB! <<";
+            } else if (percentage >= 85) {
+                awardMessage = ">> ¡5 Estrellas de créditos para DreamLAB! <<";
+            }
+            awardTextElement.textContent = awardMessage;
+
+            const playersList = document.getElementById('report-players');
+            playersList.innerHTML = '';
+            players.forEach(p => {
+                const li = document.createElement('li');
+                li.textContent = p;
+                playersList.appendChild(li);
+            });
+
+            const opportunitiesList = document.getElementById('report-opportunities');
+            opportunitiesList.innerHTML = '';
+            if (incorrectTopics.length > 0) {
+                const uniqueTopics = [...new Set(incorrectTopics)];
+                uniqueTopics.forEach(topic => {
+                    const li = document.createElement('li');
+                    li.textContent = topic;
+                    opportunitiesList.appendChild(li);
+                });
+            } else {
+                 if (percentage === 100) {
+                    opportunitiesList.innerHTML = '<li>>> NINGUNA. ¡MISIÓN PERFECTA! <<</li>';
+                } else {
+                    opportunitiesList.innerHTML = '<li>>> ¡NINGUNA! Todas las respuestas fueron correctas en el primer o segundo intento. <<</li>';
+                }
+            }
+        }
+        
+        function generateStudyGuidePDF() {
+            window.jsPDF = window.jspdf.jsPDF;
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            const pageWidth = pdf.internal.pageSize.getWidth();
+            const margin = 15;
+            const maxLineWidth = pageWidth - margin * 2;
+            let y = 20;
+
+            pdf.setFont('courier', 'bold');
+            pdf.setFontSize(20);
+            pdf.text('Guia de Repaso: Detective de Patogenesis', pageWidth / 2, y, { align: 'center' });
+            y += 15;
+
+            questions.forEach((q, index) => {
+                if (y > 270) { // Simple page break check
+                    pdf.addPage();
+                    y = 20;
+                }
+                
+                pdf.setFont('courier', 'bold');
+                pdf.setFontSize(12);
+                
+                const questionText = `CASO #${index + 1}: ${q.question}`;
+                const splitQuestion = pdf.splitTextToSize(questionText, maxLineWidth);
+                pdf.text(splitQuestion, margin, y);
+                y += (splitQuestion.length * 5);
+
+                pdf.setFont('courier', 'normal');
+                pdf.setFontSize(10);
+                
+                const answerText = `>> Respuesta Correcta: ${q.answer}`;
+                const splitAnswer = pdf.splitTextToSize(answerText, maxLineWidth);
+                pdf.text(splitAnswer, margin + 5, y);
+                y += (splitAnswer.length * 4);
+                
+                const topicText = `>> Tema Relacionado: ${q.topic}`;
+                const splitTopic = pdf.splitTextToSize(topicText, maxLineWidth);
+                pdf.text(splitTopic, margin + 5, y);
+                y += (splitTopic.length * 4);
+                
+                const hintText = `>> Pista: ${q.hint}`;
+                const splitHint = pdf.splitTextToSize(hintText, maxLineWidth);
+                pdf.text(splitHint, margin + 5, y);
+                y += (splitHint.length * 4);
+
+                y += 10; // Space between questions
+            });
+
+            pdf.save('guia-repaso-patogenesis.pdf');
+        }
+
+        function generatePDF() {
+            window.jsPDF = window.jspdf.jsPDF;
+            const reportContent = document.getElementById('report-content');
+            
+            const wasHidden = reportScreen.classList.contains('hidden');
+            if(wasHidden) reportScreen.classList.remove('hidden');
+
+            html2canvas(reportContent, {
+                backgroundColor: '#1a1a1a',
+                scale: 2
+            }).then(canvas => {
+                if(wasHidden) reportScreen.classList.add('hidden');
+                const imgData = canvas.toDataURL('image/png');
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+                const pageHeight = pdf.internal.pageSize.getHeight();
+                let heightLeft = pdfHeight;
+                let position = 0;
+
+                pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, pdfHeight);
+                heightLeft -= pageHeight;
+
+                while (heightLeft > 0) {
+                    position = heightLeft - pdfHeight;
+                    pdf.addPage();
+                    pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, pdfHeight);
+                    heightLeft -= pageHeight;
+                }
+
+                pdf.save(`informe-patogenesis-grupo-${selectedGroup}.pdf`);
+            });
+        }
+
+        function updateScore() {
+            scoreElement.textContent = score;
+        }
+
+        window.onload = initialize;
+    </script>
+</body>
+</html>
+
